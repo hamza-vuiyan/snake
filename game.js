@@ -17,7 +17,7 @@
   const STORE_BEST = 'snake.best.v1';
   const STORE_SOUND = 'snake.sound.v1';
   const STORE_MODE = 'snake.mode.v1';
-  const WRAP_FLASH_SECONDS = 0.32;
+  const WRAP_FX_SECONDS = 0.42;
   const TAU = Math.PI * 2;
 
   const MODE_DESC = {
@@ -169,7 +169,7 @@
     particles: [],
     popups: [],
     hitFlash: 0,
-    wrapFlash: 0,
+    wrapFx: null, // { elapsed, duration, slideDuration, dir, exit, enter } while the wrap effect plays
   };
 
   const view = {
@@ -548,7 +548,7 @@
     game.particles = [];
     game.popups = [];
     game.hitFlash = 0;
-    game.wrapFlash = 0;
+    game.wrapFx = null;
     game.food = spawnFood();
     game.bestAtStart = best;
     clearBumps();
@@ -674,6 +674,45 @@
     }
   }
 
+  function spawnWrapSparks(fx) {
+    if (reduceMotion) return;
+
+    const { dir } = fx;
+    // Wall points in grid units (the canvas spans 0..COLS by 0..ROWS).
+    const exitWall = {
+      x: fx.exit.x + 0.5 + dir.x * 0.5,
+      y: fx.exit.y + 0.5 + dir.y * 0.5,
+    };
+    const enterWall = {
+      x: fx.enter.x + 0.5 - dir.x * 0.5,
+      y: fx.enter.y + 0.5 - dir.y * 0.5,
+    };
+    const colors = ['#f2c14e', '#ffe9a8', '#d8ef7b', '#fff9ec'];
+
+    // Sparks scatter along each wall: out of the exit, into the entry.
+    for (const [point, side] of [[exitWall, 1], [enterWall, -1]]) {
+      for (let i = 0; i < 7; i += 1) {
+        const spread = (Math.random() - 0.5) * 2.4;
+        const along = side * (0.3 + Math.random() * 1.1);
+        const maxLife = 0.28 + Math.random() * 0.22;
+
+        game.particles.push({
+          x: point.x,
+          y: point.y,
+          vx: dir.x * along - dir.y * spread,
+          vy: dir.y * along + dir.x * spread,
+          radius: 0.045 + Math.random() * 0.06,
+          life: maxLife,
+          maxLife,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          shape: Math.random() < 0.4 ? 'square' : 'circle',
+          spin: Math.random() * TAU,
+          spinSpeed: (Math.random() - 0.5) * 10,
+        });
+      }
+    }
+  }
+
   function handleEat(food) {
     const previousLevel = game.level;
 
@@ -745,7 +784,17 @@
     game.snake.unshift(next);
 
     if (wrapped) {
-      game.wrapFlash = WRAP_FLASH_SECONDS;
+      game.wrapFx = {
+        elapsed: 0,
+        duration: WRAP_FX_SECONDS,
+        // The entering head slides in from the opposite wall within one tick,
+        // so it always settles before the snake takes its next step.
+        slideDuration: Math.max(0.075, Math.min(0.28, (tickMs() / 1000) * 0.95)),
+        dir: { x: dir.x, y: dir.y },
+        exit: { x: head.x, y: head.y },
+        enter: { x: next.x, y: next.y },
+      };
+      spawnWrapSparks(game.wrapFx);
       playWrapSound();
     }
 
@@ -813,8 +862,11 @@
     if (game.hitFlash > 0) {
       game.hitFlash = Math.max(0, game.hitFlash - dt);
     }
-    if (game.wrapFlash > 0) {
-      game.wrapFlash = Math.max(0, game.wrapFlash - dt);
+    if (game.wrapFx) {
+      game.wrapFx.elapsed += dt;
+      if (game.wrapFx.elapsed >= game.wrapFx.duration) {
+        game.wrapFx = null;
+      }
     }
 
     for (const p of game.particles) {
@@ -921,6 +973,10 @@
     return 1 - Math.pow(1 - t, 3);
   }
 
+  function easeOutQuad(t) {
+    return 1 - (1 - t) * (1 - t);
+  }
+
   /* ============================================================
      Drawing
      ============================================================ */
@@ -932,8 +988,8 @@
 
     drawBoard();
     if (game.food) drawFood(now);
+    drawWrapFx();
     drawSnake();
-    drawWrapFlash();
     drawParticles();
     drawPopups();
 
@@ -997,25 +1053,64 @@
     }
   }
 
-  function drawWrapFlash() {
-    if (game.wrapFlash <= 0) return;
+  function drawPortalGlow(cx, cy, radius, alpha) {
+    if (alpha <= 0.001 || radius <= 0) return;
 
-    const { cell, ox, oy } = view;
-    const t = clamp(game.wrapFlash / WRAP_FLASH_SECONDS, 0, 1);
-    const inset = Math.min(cell * 0.16, 5);
+    const gradient = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+    gradient.addColorStop(0, `rgba(255, 246, 205, ${alpha})`);
+    gradient.addColorStop(0.45, `rgba(242, 193, 78, ${alpha * 0.62})`);
+    gradient.addColorStop(1, 'rgba(242, 193, 78, 0)');
 
     ctx.save();
-    ctx.globalAlpha = t * 0.85;
-    ctx.strokeStyle = '#f2c14e';
-    ctx.lineWidth = Math.max(2, cell * 0.13);
-    ctx.lineCap = 'round';
-    ctx.setLineDash([cell * 0.44, cell * 0.36]);
-    ctx.strokeRect(
-      ox + inset,
-      oy + inset,
-      COLS * cell - inset * 2,
-      ROWS * cell - inset * 2,
-    );
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawWrapFx() {
+    const fx = game.wrapFx;
+    if (!fx) return;
+
+    const { cell, ox, oy } = view;
+    const { dir } = fx;
+    const p = clamp(fx.elapsed / fx.duration, 0, 1);
+
+    // Centres of the exit (old head) and entry (new head) cells.
+    const exitX = ox + (fx.exit.x + 0.5) * cell;
+    const exitY = oy + (fx.exit.y + 0.5) * cell;
+    const enterX = ox + (fx.enter.x + 0.5) * cell;
+    const enterY = oy + (fx.enter.y + 0.5) * cell;
+
+    // The two spots on the wall where the snake slips out and back in.
+    const exitWallX = exitX + dir.x * cell * 0.5;
+    const exitWallY = exitY + dir.y * cell * 0.5;
+    const enterWallX = enterX - dir.x * cell * 0.5;
+    const enterWallY = enterY - dir.y * cell * 0.5;
+
+    // Golden portals swell at both wall spots and fade out together.
+    const swell = reduceMotion ? 1 : easeOutCubic(clamp(p / 0.7, 0, 1));
+    const glowAlpha = (1 - p) * (reduceMotion ? 0.34 : 0.8);
+    const glowRadius = cell * (0.5 + swell * (reduceMotion ? 0.4 : 0.95));
+
+    drawPortalGlow(exitWallX, exitWallY, glowRadius, glowAlpha);
+    drawPortalGlow(enterWallX, enterWallY, glowRadius, glowAlpha);
+
+    if (reduceMotion) return;
+
+    // A soft afterglow slides out through the exit wall as the head tunnels across.
+    const slide = easeOutCubic(clamp(p / 0.75, 0, 1));
+    const trailAlpha = Math.max(0, 1 - p) * 0.5;
+    const travel = cell * (0.15 + slide * 0.85);
+    const trailLength = cell * (0.8 + slide * 0.4);
+
+    ctx.save();
+    ctx.translate(exitX + dir.x * travel, exitY + dir.y * travel);
+    ctx.rotate(Math.atan2(dir.y, dir.x));
+    ctx.fillStyle = `rgba(216, 239, 123, ${trailAlpha})`;
+    roundRectPath(-trailLength / 2, -cell * 0.34, trailLength, cell * 0.68, cell * 0.3);
+    ctx.fill();
     ctx.restore();
   }
 
@@ -1024,24 +1119,23 @@
     const { cell, ox, oy } = view;
     const t = reduceMotion ? 0 : now / 300;
     const bob = reduceMotion ? 0 : Math.sin(t) * cell * 0.035;
-    const pulse = reduceMotion ? 0.5 : (Math.sin(t) + 1) / 2;
 
     const cx = ox + (food.x + 0.5) * cell;
     const cy = oy + (food.y + 0.5) * cell;
 
     ctx.save();
 
-    // Soft pulsing halo.
+    // Soft static halo.
     ctx.beginPath();
-    ctx.arc(cx, cy, cell * (0.43 + pulse * 0.045), 0, TAU);
-    ctx.strokeStyle = `rgba(228, 87, 61, ${0.16 + pulse * 0.12})`;
+    ctx.arc(cx, cy, cell * 0.455, 0, TAU);
+    ctx.strokeStyle = 'rgba(228, 87, 61, 0.22)';
     ctx.lineWidth = Math.max(1.5, cell * 0.045);
     ctx.stroke();
 
     // Ground shadow.
     ctx.fillStyle = 'rgba(23, 58, 45, 0.16)';
     ctx.beginPath();
-    ctx.ellipse(cx, cy + cell * 0.33, cell * (0.23 - pulse * 0.015), cell * 0.075, 0, 0, TAU);
+    ctx.ellipse(cx, cy + cell * 0.33, cell * 0.225, cell * 0.075, 0, 0, TAU);
     ctx.fill();
 
     // The apple.
@@ -1197,10 +1291,20 @@
     const head = game.snake[0];
     if (!head) return;
 
-    const cx = ox + (head.x + 0.5) * cell;
-    const cy = oy + (head.y + 0.5) * cell;
+    let cx = ox + (head.x + 0.5) * cell;
+    let cy = oy + (head.y + 0.5) * cell;
     const angle = Math.atan2(game.direction.y, game.direction.x);
     const dizzy = game.state === 'over' && !game.won;
+
+    // In Infinity mode the new head slides in from behind the opposite wall
+    // instead of appearing on its cell all at once.
+    const fx = game.wrapFx;
+    if (fx && !reduceMotion && fx.elapsed < fx.slideDuration
+      && head.x === fx.enter.x && head.y === fx.enter.y) {
+      const q = easeOutQuad(clamp(fx.elapsed / fx.slideDuration, 0, 1));
+      cx -= fx.dir.x * cell * (1 - q) * 1.15;
+      cy -= fx.dir.y * cell * (1 - q) * 1.15;
+    }
 
     ctx.save();
     ctx.translate(cx, cy);

@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#F4EEDF">
+  <meta name="description" content="A playful, modern take on the classic Snake game. Eat apples, grow your tail, and chase your best score.">
+  <title>Snake — A little game about growing up</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='13' fill='%2324563f'/%3E%3Cpath d='M12 32c0-7 6-9 13-9s13-2 13-9' fill='none' stroke='%23d8ef7b' stroke-width='8' stroke-linecap='round'/%3E%3Ccircle cx='39.5' cy='12.3' r='2.1' fill='%23173a2d'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="backdrop" aria-hidden="true">
+    <span class="blob blob-sun"></span>
+    <span class="blob blob-mint"></span>
+    <span class="blob blob-coral"></span>
+  </div>
+
+  <main class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 40 40">
+            <path d="M8.5 27.5c0-6 5-7.5 11.5-7.5s11.5-1.5 11.5-7.5" fill="none" stroke="#D8EF7B" stroke-width="7" stroke-linecap="round"/>
+            <circle cx="33.2" cy="11.8" r="2" fill="#173A2D"/>
+            <circle cx="33.9" cy="11.1" r="0.7" fill="#FFF9EC"/>
+          </svg>
+        </span>
+        <div>
+          <h1>Snake</h1>
+          <p class="brand-tag">A little game about growing up.</p>
+        </div>
+      </div>
+
+      <button class="sound-btn" id="soundBtn" type="button" aria-label="Turn sound off">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 9.5v5h3.5l4.5 4V5.5l-4.5 4H4z" fill="currentColor" stroke="none"/>
+          <path class="sound-wave" d="M15.3 8.7a4.8 4.8 0 0 1 0 6.6"/>
+          <path class="sound-wave" d="M18.2 6a8.8 8.8 0 0 1 0 12"/>
+          <path class="sound-slash" d="M15.5 9.5l5 5m0-5l-5 5"/>
+        </svg>
+        <span class="sound-label" id="soundLabel">Sound on</span>
+      </button>
+    </header>
+
+    <section class="game-layout" aria-label="Snake game">
+      <div class="board-column">
+        <div class="stats-row" aria-label="Game stats">
+          <div class="stat-card score-card">
+            <span class="stat-label">Score</span>
+            <span class="stat-value" id="score">0</span>
+          </div>
+          <div class="stat-card best-card" id="bestCard">
+            <span class="stat-label">
+              Best
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17l-5.7 3.1 1.2-6.4L2.8 9.3l6.4-.8L12 2.6z"/></svg>
+            </span>
+            <span class="stat-value" id="best">0</span>
+          </div>
+          <div class="stat-card level-card">
+            <span class="stat-label">Level</span>
+            <div class="stat-value-row">
+              <span class="stat-value" id="level">1</span>
+              <span class="level-max">/ 9</span>
+            </div>
+            <div class="mini-track" aria-hidden="true"><span class="mini-fill" id="levelFill"></span></div>
+          </div>
+        </div>
+
+        <div class="board-wrap" id="boardWrap" tabindex="0" role="application" aria-label="Snake board. Use arrow keys or W A S D to steer.">
+          <canvas id="gameCanvas" class="board-canvas" aria-label="Snake game board"></canvas>
+
+          <div class="board-overlay" id="overlay" role="dialog" aria-labelledby="overlayTitle" aria-describedby="overlayText">
+            <div class="overlay-card">
+              <span class="eyebrow" id="overlayEyebrow">Infinity mode</span>
+              <h2 id="overlayTitle">Ready to slither?</h2>
+              <p class="overlay-text" id="overlayText">Eat apples, grow longer, and slip through walls. Only your own tail can end the run.</p>
+              <button class="btn btn-primary" id="overlayBtn" type="button">Start game</button>
+              <p class="overlay-hint" id="overlayHint">or press <kbd>Space</kbd></p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <aside class="side-panel" aria-label="Game controls and tips">
+        <div class="panel-card mode-panel" id="modePanel">
+          <span class="eyebrow">Game mode</span>
+          <div class="mode-switch" role="group" aria-label="Game mode">
+            <button class="mode-btn is-active" id="modeInfinity" type="button" data-mode="infinity" aria-pressed="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 12c-2.2-2.8-4-4.2-6.2-4.2a4.2 4.2 0 0 0 0 8.4c2.2 0 4-1.4 6.2-4.2zm0 0c2.2-2.8 4-4.2 6.2-4.2a4.2 4.2 0 0 1 0 8.4c-2.2 0-4-1.4-6.2-4.2z"/></svg>
+              <span>Infinity</span>
+            </button>
+            <button class="mode-btn" id="modeClassic" type="button" data-mode="classic" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 10h17M3.5 14.5h17M9.5 5v5M15 10v4.5M8.5 14.5V19"/></svg>
+              <span>Classic</span>
+            </button>
+          </div>
+          <p class="mode-desc" id="modeDesc">Walls wrap you to the other side. Only your tail can end the run.</p>
+        </div>
+
+        <div class="panel-card speed-panel" id="speedPanel">
+          <div class="panel-head">
+            <span class="eyebrow">Pace</span>
+            <span class="level-badge" id="paceBadge">Steady</span>
+          </div>
+          <p class="pace-desc" id="paceDesc">Eat 3 more apples to hit level 2.</p>
+          <div class="speed-track" role="progressbar" aria-label="Progress to next level" aria-valuemin="0" aria-valuemax="3" aria-valuenow="0" id="speedTrack">
+            <span class="speed-fill" id="speedFill"></span>
+          </div>
+          <p class="speed-caption">
+            <span id="speedLevel">Level 1</span>
+            <span id="speedFrac">0 / 3 apples</span>
+          </p>
+        </div>
+
+        <div class="panel-actions">
+          <button class="btn btn-secondary" id="pauseBtn" type="button" disabled>
+            <svg class="icon-pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4.2" height="14" rx="1.2"/><rect x="13.8" y="5" width="4.2" height="14" rx="1.2"/></svg>
+            <svg class="icon-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.2v13.6a1 1 0 0 0 1.52.85l11-6.8a1 1 0 0 0 0-1.7l-11-6.8A1 1 0 0 0 8 5.2z"/></svg>
+            <span id="pauseLabel">Pause</span>
+            <kbd>P</kbd>
+          </button>
+          <button class="btn btn-ghost" id="newBtn" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.4-4.8L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.4 4.8L20 16"/><path d="M20 20v-4h-4"/></svg>
+            <span>New game</span>
+          </button>
+        </div>
+
+        <div class="panel-card howto">
+          <span class="eyebrow">How to play</span>
+          <ul class="rule-list">
+            <li><span class="rule-num">1</span><span>Steer with the <strong>arrow keys</strong> or <strong class="nowrap">W&nbsp;A&nbsp;S&nbsp;D</strong>.</span></li>
+            <li><span class="rule-num">2</span><span>Eat apples for <strong>10 points</strong> and grow. Every 3 apples makes you faster.</span></li>
+            <li><span class="rule-num">3</span><span><strong>Infinity</strong> wraps walls. <strong>Classic</strong> walls end the run. Your tail always does.</span></li>
+          </ul>
+        </div>
+
+        <div class="dpad-wrap">
+          <div class="dpad" role="group" aria-label="Direction pad">
+            <button class="dpad-btn dpad-up" type="button" data-dir="up" aria-label="Move up">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="M6 11l6-6 6 6"/></svg>
+            </button>
+            <button class="dpad-btn dpad-left" type="button" data-dir="left" aria-label="Move left">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="M6 11l6-6 6 6"/></svg>
+            </button>
+            <span class="dpad-center" aria-hidden="true"></span>
+            <button class="dpad-btn dpad-right" type="button" data-dir="right" aria-label="Move right">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="M6 11l6-6 6 6"/></svg>
+            </button>
+            <button class="dpad-btn dpad-down" type="button" data-dir="down" aria-label="Move down">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="M6 11l6-6 6 6"/></svg>
+            </button>
+          </div>
+          <p class="dpad-note"><strong>Your call.</strong> Tap the pad, or swipe directly on the board to steer.</p>
+        </div>
+
+        <p class="side-quip">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19c0-8 5-13 14-14 0 9-5 14-12 14"/><path d="M5 19c2-5 5-8 10-10"/></svg>
+          Eat well. Grow wise. Mind the tail.
+        </p>
+      </aside>
+    </section>
+
+    <footer class="footer">
+      <span>Built for a quick break.</span>
+      <span class="dot" aria-hidden="true"></span>
+      <span>No downloads, just apples.</span>
+    </footer>
+  </main>
+
+  <p class="sr-only" id="liveRegion" aria-live="polite"></p>
+
+  <script src="game.js"></script>
+</body>
+</html>
